@@ -1,0 +1,993 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Labyrinth Runner</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0a0a1a;
+    color: #e0e0ff;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    overflow: hidden;
+    height: 100dvh;
+    width: 100vw;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .screen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: opacity 0.3s;
+  }
+
+  .hidden { display: none !important; }
+
+  /* ── Title ── */
+  h1 {
+    font-size: clamp(2rem, 6vw, 3.5rem);
+    background: linear-gradient(135deg, #a78bfa, #60a5fa);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 0.5rem;
+    text-align: center;
+  }
+
+  h2 {
+    font-size: clamp(1.2rem, 3vw, 1.8rem);
+    color: #94a3b8;
+    margin-bottom: 2rem;
+    text-align: center;
+  }
+
+  /* ── Select Screen ── */
+  .char-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 1rem;
+    max-width: 400px;
+    width: 90%;
+  }
+
+  .char-card {
+    background: #1e1e3a;
+    border: 2px solid #2d2d5e;
+    border-radius: 16px;
+    padding: 1.2rem 1rem;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s;
+  }
+
+  .char-card:hover, .char-card:active {
+    border-color: #a78bfa;
+    background: #2a2a4e;
+    transform: translateY(-2px);
+  }
+
+  .char-card.selected {
+    border-color: #60a5fa;
+    background: #1a2a4a;
+    box-shadow: 0 0 20px rgba(96,165,250,0.3);
+  }
+
+  .char-emoji { font-size: 3rem; display: block; margin-bottom: 0.5rem; }
+  .char-name { font-weight: 700; font-size: 1rem; color: #c4b5fd; }
+  .char-desc { font-size: 0.75rem; color: #64748b; margin-top: 0.25rem; }
+
+  .btn {
+    background: linear-gradient(135deg, #7c3aed, #2563eb);
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 0.9rem 2.5rem;
+    font-size: 1.1rem;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 1.5rem;
+    transition: all 0.2s;
+    min-width: 180px;
+  }
+
+  .btn:hover, .btn:active { transform: scale(1.04); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .btn.small { padding: 0.5rem 1.2rem; font-size: 0.9rem; min-width: auto; }
+  .btn.secondary { background: #1e1e3a; border: 2px solid #3d3d6e; }
+
+  /* ── Level Select ── */
+  .level-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+    max-width: 500px;
+    width: 90%;
+  }
+
+  .level-card {
+    background: #1e1e3a;
+    border: 2px solid #2d2d5e;
+    border-radius: 16px;
+    padding: 1.5rem 1rem;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.2s;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .level-card:hover, .level-card:active {
+    border-color: #60a5fa;
+    background: #1a2a4a;
+    transform: translateY(-2px);
+  }
+
+  .level-card.conquered {
+    opacity: 0.5;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  .level-card.conquered:hover { transform: none; }
+
+  .conquered-badge {
+    position: absolute;
+    top: 0; right: 0;
+    background: #22c55e;
+    color: #000;
+    font-size: 0.65rem;
+    font-weight: 700;
+    padding: 0.2rem 0.6rem;
+    border-radius: 0 14px 0 12px;
+  }
+
+  .level-num { font-size: 2rem; font-weight: 800; color: #c4b5fd; }
+  .level-name { font-size: 0.9rem; color: #94a3b8; margin-top: 0.25rem; }
+  .level-info { font-size: 0.7rem; color: #64748b; margin-top: 0.5rem; line-height: 1.4; }
+
+  /* ── Game Canvas ── */
+  #gameCanvas {
+    display: block;
+    border-radius: 8px;
+    box-shadow: 0 0 40px rgba(124,58,237,0.2);
+  }
+
+  .game-hud {
+    display: flex;
+    gap: 1.5rem;
+    margin-bottom: 0.75rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .hud-item {
+    background: #1e1e3a;
+    border-radius: 10px;
+    padding: 0.4rem 1rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #c4b5fd;
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
+  /* ── D-Pad ── */
+  .dpad {
+    display: grid;
+    grid-template-columns: 60px 60px 60px;
+    grid-template-rows: 60px 60px 60px;
+    gap: 4px;
+    margin-top: 0.75rem;
+  }
+
+  .dpad-btn {
+    background: #1e1e3a;
+    border: 2px solid #3d3d6e;
+    border-radius: 12px;
+    color: #c4b5fd;
+    font-size: 1.5rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  .dpad-btn:active { background: #3d3d6e; border-color: #a78bfa; }
+  .dpad-empty { background: transparent; border: none; }
+
+  /* ── Overlay ── */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5,5,20,0.92);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    transition: opacity 0.3s;
+  }
+
+  .overlay.hidden { display: none; }
+
+  .overlay-emoji { font-size: 5rem; margin-bottom: 1rem; }
+
+  .overlay-title {
+    font-size: 2.5rem;
+    font-weight: 800;
+    margin-bottom: 0.5rem;
+    text-align: center;
+  }
+
+  .overlay-subtitle { color: #94a3b8; margin-bottom: 1.5rem; text-align: center; }
+
+  .overlay-btns { display: flex; gap: 1rem; flex-wrap: wrap; justify-content: center; }
+
+  /* ── Victory ── */
+  .victory-title {
+    font-size: clamp(2rem, 5vw, 3rem);
+    background: linear-gradient(135deg, #fbbf24, #f97316, #ef4444);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 1rem;
+  }
+
+  .victory-chars {
+    display: flex;
+    gap: 0.5rem;
+    font-size: 2.5rem;
+    margin-bottom: 0.5rem;
+  }
+
+  /* ── Confetti (pure CSS) ── */
+  @keyframes confetti-fall {
+    0% { transform: translateY(-100vh) rotate(0deg); opacity: 1; }
+    100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+  }
+
+  .confetti { position: fixed; width: 10px; height: 10px; top: -10px; animation: confetti-fall linear forwards; pointer-events: none; z-index: 20; }
+
+  /* ── Responsive ── */
+  @media (max-width: 480px) {
+    .char-grid { grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    .level-grid { grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; }
+    .char-card { padding: 0.8rem 0.5rem; }
+  }
+
+  @media (min-width: 768px) {
+    .dpad { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ── SCREEN: Character Select ── -->
+<div id="selectScreen" class="screen">
+  <h1>🔮 Labyrinth Runner</h1>
+  <h2>Choose your hero</h2>
+  <div class="char-grid" id="charGrid">
+    <div class="char-card" data-char="0">
+      <span class="char-emoji">🧙‍♂️</span>
+      <div class="char-name">The Wizard</div>
+      <div class="char-desc">Extra shield</div>
+    </div>
+    <div class="char-card" data-char="1">
+      <span class="char-emoji">🦊</span>
+      <div class="char-name">The Fox</div>
+      <div class="char-desc">Fast & nimble</div>
+    </div>
+    <div class="char-card" data-char="2">
+      <span class="char-emoji">🤖</span>
+      <div class="char-name">The Robot</div>
+      <div class="char-desc">Slow but tough</div>
+    </div>
+    <div class="char-card" data-char="3">
+      <span class="char-emoji">🦄</span>
+      <div class="char-name">The Unicorn</div>
+      <div class="char-desc">Balanced</div>
+    </div>
+  </div>
+  <button class="btn" id="btnStartFromSelect" disabled>Enter the Labyrinth →</button>
+</div>
+
+<!-- ── SCREEN: Level Select ── -->
+<div id="levelScreen" class="screen hidden">
+  <h1>📜 Choose Your Trial</h1>
+  <div class="level-grid" id="levelGrid">
+    <div class="level-card" data-level="0">
+      <div class="level-num">Ⅰ</div>
+      <div class="level-name">The Catacombs</div>
+      <div class="level-info">Small maze<br>2 enemies · 5 gems</div>
+    </div>
+    <div class="level-card" data-level="1">
+      <div class="level-num">Ⅱ</div>
+      <div class="level-name">The Hollows</div>
+      <div class="level-info">Medium maze<br>4 enemies · 8 gems</div>
+    </div>
+    <div class="level-card" data-level="2">
+      <div class="level-num">Ⅲ</div>
+      <div class="level-name">The Abyss</div>
+      <div class="level-info">Large maze<br>6 enemies · 12 gems</div>
+    </div>
+  </div>
+  <button class="btn secondary small" id="btnBackToSelect">← Back</button>
+</div>
+
+<!-- ── SCREEN: Gameplay ── -->
+<div id="gameScreen" class="screen hidden">
+  <div class="game-hud">
+    <div class="hud-item">💎 <span id="hudGems">0/5</span></div>
+    <div class="hud-item">🛡️ <span id="hudShield">3</span></div>
+    <div class="hud-item">⏱️ <span id="hudTime">0s</span></div>
+    <div class="hud-item">🏆 <span id="hudScore">0</span></div>
+  </div>
+  <canvas id="gameCanvas"></canvas>
+  <div class="dpad" id="dpad">
+    <div class="dpad-empty"></div>
+    <button class="dpad-btn" data-dir="up">▲</button>
+    <div class="dpad-empty"></div>
+    <button class="dpad-btn" data-dir="left">◀</button>
+    <div class="dpad-empty"></div>
+    <button class="dpad-btn" data-dir="right">▶</button>
+    <div class="dpad-empty"></div>
+    <button class="dpad-btn" data-dir="down">▼</button>
+    <div class="dpad-empty"></div>
+  </div>
+</div>
+
+<!-- ── OVERLAY: Win ── -->
+<div id="winOverlay" class="overlay hidden">
+  <div class="overlay-emoji">🎉</div>
+  <div class="overlay-title" style="color:#22c55e;">Escaped!</div>
+  <div class="overlay-subtitle" id="winMsg"></div>
+  <div class="overlay-btns">
+    <button class="btn secondary" id="btnWinBack">Levels</button>
+    <button class="btn" id="btnWinNext">Next Level →</button>
+  </div>
+</div>
+
+<!-- ── OVERLAY: Lose ── -->
+<div id="loseOverlay" class="overlay hidden">
+  <div class="overlay-emoji">💀</div>
+  <div class="overlay-title" style="color:#ef4444;">You Fell!</div>
+  <div class="overlay-subtitle">The labyrinth claimed another soul...</div>
+  <button class="btn" id="btnLoseRetry">Try Again 🔄</button>
+  <button class="btn secondary small" id="btnLoseBack">Levels</button>
+</div>
+
+<!-- ── OVERLAY: Full Victory ── -->
+<div id="victoryScreen" class="screen hidden">
+  <div class="victory-chars">🧙‍♂️🦊🤖🦄</div>
+  <div class="victory-title">All Labyrinths Conquered!</div>
+  <h2>You are the true Labyrinth Runner</h2>
+  <button class="btn" id="btnVictoryReset">Play Again 🔄</button>
+</div>
+
+<script>
+// ────────────────────────────────────
+// STATE
+// ────────────────────────────────────
+const state = {
+  screen: 'select',
+  charIndex: -1,
+  chars: [
+    { emoji:'🧙‍♂️', name:'The Wizard', shields:4, speed:1.0 },
+    { emoji:'🦊', name:'The Fox', shields:2, speed:1.6 },
+    { emoji:'🤖', name:'The Robot', shields:5, speed:0.7 },
+    { emoji:'🦄', name:'The Unicorn', shields:3, speed:1.0 },
+  ],
+  levels: [
+    { name:'The Catacombs', size:13, enemies:2, gems:5 },
+    { name:'The Hollows', size:19, enemies:4, gems:8 },
+    { name:'The Abyss', size:25, enemies:6, gems:12 },
+  ],
+  currentLevel: 0,
+  conquered: new Set(),
+  // Game runtime
+  maze: [],
+  mazeSize: 0,
+  player: { x:1, y:1 },
+  enemies: [],
+  gems: [],
+  collectedGems: 0,
+  totalGems: 0,
+  shields: 3,
+  score: 0,
+  startTime: 0,
+  elapsed: 0,
+  gameRunning: false,
+  gameOver: false,
+  moveCooldown: 0,
+  frame: 0,
+};
+
+let canvas, ctx;
+let animationId = null;
+let cellSize = 0;
+
+// ────────────────────────────────────
+// SCREEN MANAGEMENT
+// ────────────────────────────────────
+const $ = id => document.getElementById(id);
+const screens = ['selectScreen','levelScreen','gameScreen','victoryScreen'];
+const overlays = ['winOverlay','loseOverlay'];
+
+function showScreen(name) {
+  [...screens, ...overlays].forEach(s => $(s).classList.add('hidden'));
+  const el = $(name);
+  if (el) el.classList.remove('hidden');
+  state.screen = name;
+}
+
+function showOverlay(name) {
+  overlays.forEach(s => $(s).classList.add('hidden'));
+  $(name).classList.remove('hidden');
+}
+
+function hideOverlays() {
+  overlays.forEach(s => $(s).classList.add('hidden'));
+}
+
+// ────────────────────────────────────
+// MAZE GENERATION (recursive backtracking)
+// ────────────────────────────────────
+function generateMaze(size) {
+  const grid = Array.from({length: size}, () => Array(size).fill(1));
+  const stack = [{x:1, y:1}];
+  grid[1][1] = 0;
+
+  const dirs = [[0,-2],[2,0],[0,2],[-2,0]];
+  while (stack.length) {
+    const cur = stack[stack.length-1];
+    const neighbors = dirs
+      .map(([dx,dy]) => ({nx:cur.x+dx, ny:cur.y+dy, mx:cur.x+dx/2, my:cur.y+dy/2}))
+      .filter(n => n.nx>0 && n.nx<size-1 && n.ny>0 && n.ny<size-1 && grid[n.ny][n.nx]===1);
+
+    if (neighbors.length) {
+      const next = neighbors[Math.floor(Math.random()*neighbors.length)];
+      grid[next.my][next.mx] = 0;
+      grid[next.ny][next.nx] = 0;
+      stack.push({x:next.nx, y:next.ny});
+    } else {
+      stack.pop();
+    }
+  }
+
+  // Ensure borders solid, start/exit open
+  for (let i=0; i<size; i++) {
+    grid[0][i]=1; grid[size-1][i]=1; grid[i][0]=1; grid[i][size-1]=1;
+  }
+  grid[1][1]=0;
+  grid[size-2][size-2]=0;
+  // Ensure exit is reachable — carve a path near it if needed
+  if (grid[size-3][size-2]===1 && grid[size-2][size-3]===1) {
+    grid[size-3][size-2]=0;
+  }
+
+  return grid;
+}
+
+function getOpenCells(maze, size) {
+  const cells = [];
+  for (let y=1; y<size-1; y++) {
+    for (let x=1; x<size-1; x++) {
+      if (maze[y][x]===0) cells.push({x,y});
+    }
+  }
+  return cells;
+}
+
+function spawnEnemies(maze, size, count) {
+  const enemies = [];
+  const types = ['walker','walker','hunter','patrol'];
+  for (let i=0; i<count; i++) {
+    let x, y;
+    do {
+      x = 2+Math.floor(Math.random()*(size-4));
+      y = 2+Math.floor(Math.random()*(size-4));
+    } while (
+      maze[y][x]===1 ||
+      (x===1 && y===1) ||
+      (x===size-2 && y===size-2) ||
+      (Math.abs(x-1)+Math.abs(y-1) < 5)
+    );
+    enemies.push({
+      x, y,
+      type: types[i % types.length],
+      dir: Math.floor(Math.random()*4),
+      speed: 0.8 + Math.random()*0.4,
+    });
+  }
+  return enemies;
+}
+
+function spawnGems(maze, size, count) {
+  const gems = [];
+  const open = getOpenCells(maze, size).filter(c =>
+    !(c.x===1 && c.y===1) && !(c.x===size-2 && c.y===size-2)
+  );
+  // Shuffle
+  for (let i=open.length-1; i>0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [open[i], open[j]] = [open[j], open[i]];
+  }
+  for (let i=0; i<Math.min(count, open.length); i++) {
+    gems.push({x:open[i].x, y:open[i].y, collected:false});
+  }
+  return gems;
+}
+
+// ────────────────────────────────────
+// ENEMY AI
+// ────────────────────────────────────
+function moveEnemy(e, maze, size, px, py) {
+  const dirs = [[0,-1],[1,0],[0,1],[-1,0]];
+  let dx, dy;
+
+  if (e.type === 'walker') {
+    const rd = Math.floor(Math.random()*4);
+    dx=dirs[rd][0]; dy=dirs[rd][1];
+  } else if (e.type === 'hunter') {
+    if (Math.random()<0.35) {
+      dx = Math.sign(px-e.x);
+      dy = Math.sign(py-e.y);
+      // Only move in one axis per tick (prefer longer distance)
+      if (Math.abs(px-e.x)>=Math.abs(py-e.y)) dy=0; else dx=0;
+    } else {
+      const rd = Math.floor(Math.random()*4);
+      dx=dirs[rd][0]; dy=dirs[rd][1];
+    }
+  } else { // patrol
+    dx=dirs[e.dir][0]; dy=dirs[e.dir][1];
+    const nx=e.x+dx, ny=e.y+dy;
+    if (ny<0||ny>=size||nx<0||nx>=size||maze[ny][nx]===1) {
+      e.dir = Math.floor(Math.random()*4);
+      dx=dirs[e.dir][0]; dy=dirs[e.dir][1];
+    }
+  }
+
+  const nx=e.x+dx, ny=e.y+dy;
+  if (ny>=0 && ny<size && nx>=0 && nx<size && maze[ny][nx]===0) {
+    e.x=nx; e.y=ny;
+  }
+}
+
+// ────────────────────────────────────
+// GAME LOGIC
+// ────────────────────────────────────
+function startLevel(levelIdx) {
+  cancelAnimationFrame(animationId);
+  state.currentLevel = levelIdx;
+  const lvl = state.levels[levelIdx];
+  const char = state.chars[state.charIndex];
+
+  state.mazeSize = lvl.size;
+  state.maze = generateMaze(lvl.size);
+  state.player = { x:1, y:1 };
+  state.enemies = spawnEnemies(state.maze, lvl.size, lvl.enemies);
+  state.gems = spawnGems(state.maze, lvl.size, lvl.gems);
+  state.totalGems = state.gems.length;
+  state.collectedGems = 0;
+  state.shields = char.shields;
+  state.score = 0;
+  state.startTime = Date.now();
+  state.elapsed = 0;
+  state.gameRunning = true;
+  state.gameOver = false;
+  state.moveCooldown = 0;
+  state.frame = 0;
+
+  hideOverlays();
+  showScreen('gameScreen');
+
+  // Size canvas
+  canvas = $('gameCanvas');
+  ctx = canvas.getContext('2d');
+
+  const maxW = Math.min(window.innerWidth-16, 600);
+  const maxH = Math.min(window.innerHeight-260, 600);
+  const maxDim = Math.min(maxW, maxH);
+  cellSize = Math.floor(maxDim / lvl.size);
+  const canvasPx = cellSize * lvl.size;
+  canvas.width = canvasPx;
+  canvas.height = canvasPx;
+  canvas.style.width = canvasPx+'px';
+  canvas.style.height = canvasPx+'px';
+
+  updateHUD();
+  gameLoop();
+}
+
+function gameLoop() {
+  if (!state.gameRunning) return;
+
+  state.frame++;
+  state.elapsed = Math.floor((Date.now()-state.startTime)/1000);
+  const char = state.chars[state.charIndex];
+
+  // Enemy movement
+  const moveInterval = Math.max(4, Math.round(25 / char.speed));
+  if (state.moveCooldown <= 0) {
+    // Move enemies
+    for (const e of state.enemies) {
+      const eInterval = Math.round(30/e.speed);
+      if (state.frame % eInterval === 0) {
+        moveEnemy(e, state.maze, state.mazeSize, state.player.x, state.player.y);
+      }
+    }
+
+    // Check enemy collisions
+    for (const e of state.enemies) {
+      if (e.x === state.player.x && e.y === state.player.y) {
+        state.shields--;
+        // Push player away
+        const pushDirs = [[0,-1],[1,0],[0,1],[-1,0]];
+        let pushed = false;
+        for (const [dx,dy] of pushDirs) {
+          const nx=state.player.x+dx, ny=state.player.y+dy;
+          if (ny>=0 && ny<state.mazeSize && nx>=0 && nx<state.mazeSize && state.maze[ny][nx]===0) {
+            state.player.x=nx; state.player.y=ny;
+            pushed=true;
+            break;
+          }
+        }
+        if (!pushed) { state.player.x=1; state.player.y=1; }
+        state.moveCooldown = 15;
+
+        if (state.shields <= 0) {
+          endGame(false);
+          return;
+        }
+        break;
+      }
+    }
+
+    // Check gem collection
+    for (const g of state.gems) {
+      if (!g.collected && g.x===state.player.x && g.y===state.player.y) {
+        g.collected = true;
+        state.collectedGems++;
+        state.score += 100;
+      }
+    }
+
+    // Check exit
+    if (state.player.x===state.mazeSize-2 && state.player.y===state.mazeSize-2) {
+      if (state.collectedGems >= state.totalGems) {
+        endGame(true);
+        return;
+      }
+    }
+  } else {
+    state.moveCooldown--;
+  }
+
+  render();
+  updateHUD();
+  animationId = requestAnimationFrame(gameLoop);
+}
+
+function movePlayer(dx, dy) {
+  if (!state.gameRunning || state.moveCooldown>0) return;
+  const nx = state.player.x+dx, ny = state.player.y+dy;
+  if (ny>=0 && ny<state.mazeSize && nx>=0 && nx<state.mazeSize && state.maze[ny][nx]===0) {
+    state.player.x=nx; state.player.y=ny;
+    state.moveCooldown = Math.max(2, Math.round(6 / state.chars[state.charIndex].speed));
+  }
+}
+
+function endGame(won) {
+  state.gameRunning = false;
+  state.gameOver = true;
+  cancelAnimationFrame(animationId);
+
+  const lvl = state.levels[state.currentLevel];
+  const timeBonus = won ? Math.max(0, 1000 - state.elapsed*5) : 0;
+  state.score += timeBonus;
+
+  if (won) {
+    state.conquered.add(state.currentLevel);
+    $('winMsg').textContent =
+      `Gems: ${state.collectedGems}/${state.totalGems} · Time: ${state.elapsed}s · Score: ${state.score}`;
+    showOverlay('winOverlay');
+
+    // Check full victory
+    if (state.conquered.size >= state.levels.length) {
+      setTimeout(() => {
+        showVictory();
+      }, 1200);
+    }
+  } else {
+    showOverlay('loseOverlay');
+  }
+}
+
+function showVictory() {
+  hideOverlays();
+  showScreen('victoryScreen');
+  spawnConfetti();
+}
+
+// ────────────────────────────────────
+// RENDERING
+// ────────────────────────────────────
+function render() {
+  const s = state.mazeSize, c = cellSize;
+  ctx.clearRect(0, 0, s*c, s*c);
+
+  // Background
+  ctx.fillStyle = '#0f0f2a';
+  ctx.fillRect(0, 0, s*c, s*c);
+
+  // Maze walls
+  ctx.fillStyle = '#2a1a5e';
+  for (let y=0; y<s; y++) {
+    for (let x=0; x<s; x++) {
+      if (state.maze[y][x]===1) {
+        // Wall with slight 3D effect
+        const grd = ctx.createLinearGradient(x*c, y*c, x*c+c, y*c+c);
+        grd.addColorStop(0, '#3d2b7a');
+        grd.addColorStop(1, '#1e1050');
+        ctx.fillStyle = grd;
+        ctx.fillRect(x*c+1, y*c+1, c-2, c-2);
+
+        // Subtle inner glow
+        ctx.strokeStyle = '#4d3b8a';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(x*c+1.5, y*c+1.5, c-3, c-3);
+      } else {
+        // Floor
+        ctx.fillStyle = '#151530';
+        ctx.fillRect(x*c, y*c, c, c);
+        // Tiny grid dot
+        ctx.fillStyle = '#1a1a40';
+        ctx.fillRect(x*c+c/2-0.5, y*c+c/2-0.5, 1, 1);
+      }
+    }
+  }
+
+  // Exit portal
+  const ex = state.mazeSize-2, ey = state.mazeSize-2;
+  const portalPulse = Math.sin(state.frame*0.05)*0.3+0.7;
+  const pgr = ctx.createRadialGradient(ex*c+c/2, ey*c+c/2, c*0.1, ex*c+c/2, ey*c+c/2, c*0.7);
+  pgr.addColorStop(0, `rgba(96,255,180,${portalPulse})`);
+  pgr.addColorStop(0.5, 'rgba(34,197,94,0.4)');
+  pgr.addColorStop(1, 'rgba(34,197,94,0)');
+  ctx.fillStyle = pgr;
+  ctx.fillRect(ex*c-c*0.3, ey*c-c*0.3, c*1.6, c*1.6);
+
+  const gemsNeeded = state.totalGems - state.collectedGems;
+  ctx.fillStyle = '#22c55e';
+  ctx.font = `bold ${c*0.5}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText('🚪', ex*c+c/2, ey*c+c/2+c*0.2);
+  if (gemsNeeded > 0) {
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = `${c*0.28}px sans-serif`;
+    ctx.fillText(`${gemsNeeded}💎`, ex*c+c/2, ey*c-c*0.25);
+  }
+
+  // Gems
+  for (const g of state.gems) {
+    if (g.collected) continue;
+    const gx = g.x*c+c/2, gy = g.y*c+c/2;
+    const bob = Math.sin(state.frame*0.08+g.x+g.y)*3;
+    const glow = ctx.createRadialGradient(gx, gy+bob, 2, gx, gy+bob, c*0.4);
+    glow.addColorStop(0, 'rgba(250,204,21,0.6)');
+    glow.addColorStop(1, 'rgba(250,204,21,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(g.x*c-c*0.2, g.y*c-c*0.2, c*1.4, c*1.4);
+    ctx.fillStyle = '#fbbf24';
+    ctx.font = `${c*0.5}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText('💎', gx, gy+bob+c*0.15);
+  }
+
+  // Enemies
+  const enemyEmojis = { walker:'👾', hunter:'👹', patrol:'💀' };
+  for (const e of state.enemies) {
+    const ex2 = e.x*c+c/2, ey2 = e.y*c+c/2;
+    // Red glow under enemy
+    const eglow = ctx.createRadialGradient(ex2, ey2, 1, ex2, ey2, c*0.5);
+    eglow.addColorStop(0, 'rgba(239,68,68,0.5)');
+    eglow.addColorStop(1, 'rgba(239,68,68,0)');
+    ctx.fillStyle = eglow;
+    ctx.fillRect(e.x*c-c*0.3, e.y*c-c*0.3, c*1.6, c*1.6);
+    ctx.font = `${c*0.55}px sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(enemyEmojis[e.type]||'👾', ex2, ey2+c*0.15);
+  }
+
+  // Player
+  const px2 = state.player.x*c+c/2, py2 = state.player.y*c+c/2;
+  // Player glow
+  const pglow = ctx.createRadialGradient(px2, py2, c*0.15, px2, py2, c*0.7);
+  pglow.addColorStop(0, 'rgba(167,139,250,0.5)');
+  pglow.addColorStop(1, 'rgba(167,139,250,0)');
+  ctx.fillStyle = pglow;
+  ctx.fillRect(state.player.x*c-c*0.4, state.player.y*c-c*0.4, c*1.8, c*1.8);
+  ctx.font = `${c*0.6}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText(state.chars[state.charIndex].emoji, px2, py2+c*0.15);
+
+  // Shield flash when low
+  if (state.shields <= 1) {
+    const flash = Math.sin(state.frame*0.2)*0.3+0.7;
+    ctx.fillStyle = `rgba(239,68,68,${flash*0.15})`;
+    ctx.fillRect(0, 0, s*c, s*c);
+  }
+}
+
+function updateHUD() {
+  $('hudGems').textContent = `${state.collectedGems}/${state.totalGems}`;
+  $('hudShield').textContent = state.shields;
+  $('hudTime').textContent = `${state.elapsed}s`;
+  $('hudScore').textContent = state.score;
+}
+
+// ────────────────────────────────────
+// CONFETTI
+// ────────────────────────────────────
+function spawnConfetti() {
+  const colors = ['#fbbf24','#f97316','#ef4444','#a78bfa','#60a5fa','#22c55e','#f472b6'];
+  for (let i=0; i<60; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti';
+    el.style.left = Math.random()*100+'%';
+    el.style.backgroundColor = colors[Math.floor(Math.random()*colors.length)];
+    el.style.animationDuration = (2+Math.random()*3)+'s';
+    el.style.animationDelay = Math.random()*2+'s';
+    el.style.width = (6+Math.random()*10)+'px';
+    el.style.height = (6+Math.random()*10)+'px';
+    el.style.borderRadius = Math.random()>0.5 ? '50%' : '2px';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 5000);
+  }
+}
+
+// ────────────────────────────────────
+// EVENT HANDLERS
+// ────────────────────────────────────
+// Character select
+document.querySelectorAll('.char-card').forEach(card => {
+  card.addEventListener('click', () => {
+    document.querySelectorAll('.char-card').forEach(c=>c.classList.remove('selected'));
+    card.classList.add('selected');
+    state.charIndex = parseInt(card.dataset.char);
+    $('btnStartFromSelect').disabled = false;
+  });
+});
+
+$('btnStartFromSelect').addEventListener('click', () => {
+  if (state.charIndex<0) return;
+  // Reset conquered for fresh game
+  state.conquered = new Set();
+  refreshLevelCards();
+  showScreen('levelScreen');
+});
+
+// Level select
+function refreshLevelCards() {
+  document.querySelectorAll('.level-card').forEach(card => {
+    const lvl = parseInt(card.dataset.level);
+    if (state.conquered.has(lvl)) {
+      card.classList.add('conquered');
+      if (!card.querySelector('.conquered-badge')) {
+        const badge = document.createElement('div');
+        badge.className = 'conquered-badge';
+        badge.textContent = '✓';
+        card.appendChild(badge);
+      }
+    } else {
+      card.classList.remove('conquered');
+      const badge = card.querySelector('.conquered-badge');
+      if (badge) badge.remove();
+    }
+  });
+}
+
+document.querySelectorAll('.level-card').forEach(card => {
+  card.addEventListener('click', () => {
+    const lvl = parseInt(card.dataset.level);
+    if (state.conquered.has(lvl)) return;
+    startLevel(lvl);
+  });
+});
+
+$('btnBackToSelect').addEventListener('click', () => showScreen('selectScreen'));
+
+// Keyboard
+document.addEventListener('keydown', e => {
+  if (state.gameOver) return;
+  switch(e.key) {
+    case 'ArrowUp': case 'w': case 'W': e.preventDefault(); movePlayer(0,-1); break;
+    case 'ArrowDown': case 's': case 'S': e.preventDefault(); movePlayer(0,1); break;
+    case 'ArrowLeft': case 'a': case 'A': e.preventDefault(); movePlayer(-1,0); break;
+    case 'ArrowRight': case 'd': case 'D': e.preventDefault(); movePlayer(1,0); break;
+  }
+});
+
+// D-pad
+document.querySelectorAll('.dpad-btn').forEach(btn => {
+  btn.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    const dir = btn.dataset.dir;
+    if (dir==='up') movePlayer(0,-1);
+    else if (dir==='down') movePlayer(0,1);
+    else if (dir==='left') movePlayer(-1,0);
+    else if (dir==='right') movePlayer(1,0);
+  });
+});
+
+// Win overlay
+$('btnWinBack').addEventListener('click', () => {
+  hideOverlays();
+  refreshLevelCards();
+  showScreen('levelScreen');
+});
+$('btnWinNext').addEventListener('click', () => {
+  hideOverlays();
+  const next = state.currentLevel+1;
+  if (next < state.levels.length) {
+    if (state.conquered.has(next)) {
+      refreshLevelCards();
+      showScreen('levelScreen');
+    } else {
+      startLevel(next);
+    }
+  } else {
+    refreshLevelCards();
+    showScreen('levelScreen');
+  }
+});
+
+// Lose overlay
+$('btnLoseRetry').addEventListener('click', () => {
+  hideOverlays();
+  startLevel(state.currentLevel);
+});
+$('btnLoseBack').addEventListener('click', () => {
+  hideOverlays();
+  refreshLevelCards();
+  showScreen('levelScreen');
+});
+
+// Victory reset
+$('btnVictoryReset').addEventListener('click', () => {
+  state.conquered = new Set();
+  state.charIndex = -1;
+  document.querySelectorAll('.char-card').forEach(c=>c.classList.remove('selected'));
+  $('btnStartFromSelect').disabled = true;
+  showScreen('selectScreen');
+});
+
+// Handle resize during gameplay
+window.addEventListener('resize', () => {
+  if (state.screen==='gameScreen' && state.gameRunning) {
+    const lvl = state.levels[state.currentLevel];
+    const maxW = Math.min(window.innerWidth-16, 600);
+    const maxH = Math.min(window.innerHeight-260, 600);
+    const maxDim = Math.min(maxW, maxH);
+    cellSize = Math.floor(maxDim / lvl.size);
+    const s = cellSize * lvl.size;
+    canvas.width = s;
+    canvas.height = s;
+    canvas.style.width = s+'px';
+    canvas.style.height = s+'px';
+  }
+});
+</script>
+</body>
+</html>
